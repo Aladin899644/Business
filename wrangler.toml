@@ -1,0 +1,13 @@
+name = "businesshisab"
+pages_build_output_dir = "."
+compatibility_date = "2026-11-30"
+
+[[r2_buckets]]
+binding = "CLOUD_FILES"
+bucket_name = "businesshisab-cloud-files"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "businesshisab-cloud-db"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
