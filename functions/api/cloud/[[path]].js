@@ -53,7 +53,7 @@ export async function onRequest({ request, env }) {
     return json({ id,name },201);
   }
   if (action === "upload" && request.method === "POST") {
-    const name=cleanName(url.searchParams.get("name")); const parent=url.searchParams.get("parent") || null; const mime=request.headers.get("content-type") || "application/octet-stream"; const size=Number(request.headers.get("content-length") || 0);
+    const name=cleanName(url.searchParams.get("name")); const parent=url.searchParams.get("parent") || null; const mime=request.headers.get("content-type") || "application/octet-stream"; const size=Number(url.searchParams.get("size") || request.headers.get("content-length") || 0);
     if (!size || size>MAX_FILE) return json({ error: "File must be between 1 byte and 50 MB." },413);
     if (parent && !await env.DB.prepare("SELECT id FROM folders WHERE id=? AND owner_uid=?").bind(parent,user.uid).first()) return json({ error: "Folder not found." },404);
     const usage=await env.DB.prepare("SELECT COALESCE(SUM(size),0) AS bytes FROM files").first();
