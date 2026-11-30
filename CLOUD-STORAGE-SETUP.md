@@ -1,24 +1,36 @@
 # Cloud Storage setup for businesshisab.pages.dev
 
-This adds a private Cloudflare R2-backed file manager at /cloud/ and API routes at /api/cloud/*.
+This adds a private Backblaze B2-backed file manager at /cloud/ and API routes at /api/cloud/*.
 
-## Cloudflare resources
-1. Create an R2 bucket named businesshisab-cloud-files. Keep it private; do not enable public access.
-2. Create a D1 database named businesshisab-cloud-db.
-3. Apply migrations/0001_cloud_storage.sql with Wrangler or the D1 console.
-4. In Pages project businesshisab > Settings > Bindings, add R2 binding CLOUD_FILES and D1 binding DB.
-5. Add Pages environment variables FIREBASE_API_KEY (the web API key for Firebase project sera-business-hub) and ADMIN_EMAIL (your exact Google login email).
-6. Redeploy Pages after adding bindings and variables.
-7. Open https://businesshisab.pages.dev/cloud/
+## Backblaze B2
+1. Create a private B2 bucket. Copy its S3 endpoint and region.
+2. Create a standard Application Key restricted to this bucket, with read and write capabilities. Do not use the master key.
+3. Keep the key ID and application key secret. Never put them in browser code or GitHub.
+
+## Cloudflare Pages resources
+1. Create a D1 database named businesshisab-cloud-db.
+2. Apply migrations/0001_cloud_storage.sql using the D1 console or Wrangler.
+3. In Pages project businesshisab > Settings > Variables and Secrets, add:
+   - B2_ENDPOINT = s3.<region>.backblazeb2.com (hostname only; no https://)
+   - B2_REGION = the region from the endpoint, e.g. us-east-005
+   - B2_BUCKET = exact B2 bucket name
+   - B2_KEY_ID = Backblaze Application Key ID (encrypted secret)
+   - B2_APPLICATION_KEY = Backblaze Application Key (encrypted secret)
+   - FIREBASE_API_KEY = the Web API key for Firebase project sera-business-hub (encrypted secret)
+   - ADMIN_EMAIL = exact administrator Google login email
+4. In Pages project Settings > Bindings, add D1 database binding DB and select businesshisab-cloud-db.
+5. Redeploy Pages after adding the variables and D1 binding.
+6. Open https://businesshisab.pages.dev/cloud/
 
 ## D1 schema
-Run: npx wrangler d1 execute businesshisab-cloud-db --remote --file=migrations/0001_cloud_storage.sql
+Run migrations/0001_cloud_storage.sql in the D1 console, or:
+npx wrangler d1 execute businesshisab-cloud-db --remote --file=migrations/0001_cloud_storage.sql
 
 ## Important
-- The R2 bucket is private. Never publish it or put R2 secret keys in browser code.
+- The B2 bucket must remain private.
+- The API uses AWS Signature Version 4 to access the B2 S3-compatible endpoint.
 - Firebase Authentication verifies the existing Google sign-in. The API validates Firebase ID tokens with Firebase Identity Toolkit.
 - Files are private to their owner. Share links are bearer links that expire after 7 days.
-- This first version accepts files up to 50 MB each and enforces a shared 10 GB total quota.
-- R2 free tier is 10 GB-month; exceeding free allowances can incur charges.
-- Set ADMIN_EMAIL in Pages environment variables; do not commit it.
-- Test with two Google accounts before production use.
+- The first version accepts files up to 50 MB each and enforces a shared 10 GB total quota in the D1 metadata layer. The quota is an application-level shared limit, not a Backblaze billing limit.
+- B2 free allowances and overage prices can change; check the current Backblaze pricing page before uploading important data.
+- Test with two Google accounts before production use. This is an MVP, not yet a fully audited production storage service.
