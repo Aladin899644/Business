@@ -1,0 +1,9 @@
+name = "sera-business-hub-ai"
+main = "worker.js"
+compatibility_date = "2026-12-05"
+
+[ai]
+binding = "AI"
+
+[vars]
+FIREBASE_PROJECT_ID = "sera-business-hub"
