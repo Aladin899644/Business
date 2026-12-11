@@ -27,19 +27,28 @@ const asAmount = paisa => (Number(paisa) / 100).toFixed(2);
 const planById = (env, id) => env.DB.prepare("SELECT * FROM subscription_plans WHERE id=? AND active=1 AND price_paisa>0").bind(id).first();
 
 async function activateSubscription(env, order) {
+  // Calculate the extension from the current active expiry. The guarded order transition
+  // makes repeat callbacks/admin clicks idempotent: only the request that changes pending -> paid
+  // can write the subscription row.
+  const stamp = now();
   const current = await env.DB.prepare("SELECT end_at FROM user_subscriptions WHERE user_uid=? AND status='active'").bind(order.user_uid).first();
-  const start = current && current.end_at > now() ? current.end_at : now();
+  const start = current && current.end_at > stamp ? current.end_at : stamp;
   const plan = await env.DB.prepare("SELECT duration_days FROM subscription_plans WHERE id=?").bind(order.plan_id).first();
   if (!plan) throw new Error("Subscription plan not found.");
   const end = start + Number(plan.duration_days) * 86400000;
-  await env.DB.batch([
-    env.DB.prepare("UPDATE subscription_payment_orders SET status='paid',verified_at=?,updated_at=? WHERE id=? AND status IN ('pending_manual','gateway_pending')").bind(now(), now(), order.id),
+  const results = await env.DB.batch([
+    env.DB.prepare("UPDATE subscription_payment_orders SET status='paid',verified_at=?,updated_at=? WHERE id=? AND status IN ('pending_manual','gateway_pending')").bind(stamp, stamp, order.id),
     env.DB.prepare(`INSERT INTO user_subscriptions(user_uid,plan_id,order_id,status,start_at,end_at,updated_at)
-      VALUES(?,?,?,'active',?,?,?)
+      SELECT ?,?,?,'active',?,?,?
+      WHERE EXISTS (SELECT 1 FROM subscription_payment_orders WHERE id=? AND status='paid' AND verified_at=?)
       ON CONFLICT(user_uid) DO UPDATE SET plan_id=excluded.plan_id,order_id=excluded.order_id,status='active',
       start_at=excluded.start_at,end_at=excluded.end_at,updated_at=excluded.updated_at`)
-      .bind(order.user_uid, order.plan_id, order.id, start, end, now())
+      .bind(order.user_uid, order.plan_id, order.id, start, end, stamp, order.id, stamp)
   ]);
+  if (!results?.[0]?.meta?.changes) {
+    const existing = await env.DB.prepare("SELECT status FROM subscription_payment_orders WHERE id=?").bind(order.id).first();
+    if (existing?.status !== "paid") throw new Error("Payment order could not be activated.");
+  }
 }
 
 async function validateSslcommerz(env, valId) {
