@@ -162,6 +162,8 @@ export async function onRequest({ request, env }) {
     try {
       const body = await request.json();
       const plan = await planById(env, text(body.planId, 40));
+      const customerPhone = text(body.phone, 11);
+      if (!/^01[3-9]\\d{8}$/.test(customerPhone)) return json({ error: "Automatic payment-এর জন্য সঠিক বাংলাদেশি মোবাইল নম্বর দিন।" }, 400);
       if (!plan) return json({ error: "এই Subscription plan বর্তমানে চালু নেই।" }, 400);
       const id = uid(), sandbox = String(env.SSLCOMMERZ_MODE || "sandbox").toLowerCase() !== "live";
       await env.DB.prepare(`INSERT INTO subscription_payment_orders
@@ -178,7 +180,7 @@ export async function onRequest({ request, env }) {
         ipn_url: base + "/api/subscriptions/ipn",
         cus_name: text(user.name || user.email, 60), cus_email: user.email,
         cus_add1: "Bangladesh", cus_city: "Dhaka", cus_country: "Bangladesh",
-        cus_phone: "01700000000", shipping_method: "NO",
+        cus_phone: customerPhone, shipping_method: "NO",
         product_name: text(plan.title_en, 100), product_category: "Subscription",
         product_profile: "non-physical-goods"
       });
